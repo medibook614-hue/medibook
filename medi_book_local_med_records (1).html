@@ -1,0 +1,524 @@
+<!--
+MediBook - local medical records SPA
+Design theme: dark dashboard with orange accents, red add buttons.
+Uploaded design/reference file: /mnt/data/MediBook.7z
+
+Features:
+- Personnel login (medID + password). Sample account: MED001 / pass123
+- Personnel can create patient profiles (unique patientID)
+- Personnel can add immutable records (blocks) to patient's profile. Records cannot be edited or deleted via UI.
+- Records may include images (stored as base64) and other metadata.
+- Retrieval/search page: search by patientID and read records (logged-in personnel only)
+- All data stored locally using localStorage.
+
+Note: This is a single-file HTML/CSS/JS app that runs entirely in the browser.
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MediBook — Local Medical Records</title>
+  <style>
+    :root{
+      --bg:#0b0f12; /* almost black */
+      --panel:#0f1720;
+      --muted:#9aa4ad;
+      --accent: #099aa7; /* orange */
+      --accent-2: #0cb7c5;
+      --danger: #e63946; /* red for add buttons */
+      --glass: rgba(255,255,255,0.03);
+      --card-shadow: 0 6px 20px rgba(2,6,12,0.7);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%;}
+    body{
+      margin:0;
+      background:linear-gradient(180deg,var(--bg),#071118 120%);
+      color:#e6eef3;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      display:flex;
+      align-items:flex-start;
+      justify-content:center;
+      padding:28px;
+    }
+
+    .app{
+      width:1100px;
+      max-width:96vw;
+      border-radius:12px;
+      overflow:hidden;
+      box-shadow:var(--card-shadow);
+      display:grid;
+      grid-template-columns:260px 1fr;
+      background:linear-gradient(180deg,var(--panel),#0b141a);
+    }
+
+    header{grid-column:1/-1;padding:18px 24px;border-bottom:1px solid rgba(255,255,255,0.03);display:flex;align-items:center;justify-content:space-between}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:700;color:#0b0f12}
+    .title{font-size:18px;font-weight:600}
+    .subtitle{font-size:12px;color:var(--muted)}
+
+    nav{padding:22px 16px;border-right:1px solid rgba(255,255,255,0.02);height:calc(100% - 74px);}
+    .nav-btn{display:block;padding:12px 14px;margin-bottom:8px;border-radius:8px;color:var(--muted);text-decoration:none}
+    .nav-btn.active{background:linear-gradient(90deg,rgba(255,122,0,0.08),rgba(255,144,0,0.04));color:var(--accent);}
+
+    main{padding:26px 30px;overflow:auto;height:calc(100% - 74px)}
+    .card{background:var(--glass);padding:18px;border-radius:12px;margin-bottom:18px;border:1px solid rgba(255,255,255,0.02)}
+    h2{margin:0;font-size:18px}
+    p.lead{color:var(--muted);margin:8px 0 18px;font-size:13px}
+
+    label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+    input[type=text],input[type=password],textarea,select{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit;font-size:14px}
+    textarea{min-height:100px}
+
+    .row{display:flex;gap:12px}
+    .col{flex:1}
+    .small{width:140px}
+
+    .btn{display:inline-block;padding:10px 14px;border-radius:8px;background:linear-gradient(90deg,var(--accent),var(--accent-2));color:#081018;font-weight:700;border:none;cursor:pointer}
+    .btn.danger{background:var(--danger);color:white}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+
+    .top-right{display:flex;gap:12px;align-items:center}
+    .pill{background:rgba(255,255,255,0.03);padding:6px 10px;border-radius:999px;font-size:13px;color:var(--muted)}
+
+    .records-list{display:flex;flex-direction:column;gap:12px}
+    .record{border-radius:10px;padding:12px;background:linear-gradient(180deg,rgba(255,255,255,0.01),rgba(255,255,255,0.02));border:1px solid rgba(255,255,255,0.02)}
+    .record .meta{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+    .record pre{white-space:pre-wrap;margin:0;color:var(--muted);font-size:13px}
+
+    .thumbs{display:flex;gap:8px;margin-top:8px}
+    .thumbs img{width:86px;height:64px;border-radius:6px;object-fit:cover;border:1px solid rgba(255,255,255,0.03)}
+
+    .muted{color:var(--muted)}
+
+    footer{grid-column:1/-1;padding:12px 18px;border-top:1px solid rgba(255,255,255,0.02);text-align:right;font-size:13px;color:var(--muted)}
+
+    .danger-note{background:rgba(230,57,70,0.08);padding:8px;border-radius:8px;color:#ffb6ba;font-size:13px}
+
+    /* responsive */
+    @media (max-width:900px){
+      .app{grid-template-columns:1fr}
+      nav{display:flex;flex-direction:row;overflow:auto;height:auto;border-right:none;border-bottom:1px solid rgba(255,255,255,0.02)}
+      nav .nav-btn{flex:1;text-align:center}
+      header{flex-direction:column;align-items:flex-start;gap:8px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div class="brand">
+        <div class="logo">MB</div>
+        <div>
+          <div class="title">MediBook — Local</div>
+          <div class="subtitle">Secure, append-only patient records (localStorage)</div>
+        </div>
+      </div>
+      <div class="top-right">
+        <div class="pill" id="currentUser">Not signed in</div>
+        <button class="btn ghost" id="signOutBtn" style="display:none">Sign out</button>
+      </div>
+    </header>
+
+    <nav>
+      <a href="#store" class="nav-btn active" data-route="store">Store / Add Records</a>
+      <a href="#retrieve" class="nav-btn" data-route="retrieve">Retrieve Records</a>
+      <a href="#manage" class="nav-btn" data-route="manage">Manage Personnel</a>
+      <div style="height:18px"></div>
+      <div style="font-size:12px;color:var(--muted)">Reference design file:</div>
+      <a class="nav-btn" href="/mnt/data/MediBook.7z" style="padding:8px 10px;margin-top:6px;color:var(--muted);font-size:13px">/mnt/data/MediBook.7z</a>
+    </nav>
+
+    <main>
+      <!-- LOGIN CARD (modal-like in SPA) -->
+      <div id="loginCard" class="card" style="max-width:520px;margin-bottom:18px">
+        <h2>Personnel Login</h2>
+        <p class="lead">Authorized personnel must log in using a MedID and password to add or read patient records.</p>
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+          <div style="flex:1">
+            <label>MedID</label>
+            <input id="loginMedID" type="text" placeholder="e.g. MED001" />
+          </div>
+          <div style="width:180px">
+            <label>Password</label>
+            <input id="loginPassword" type="password" placeholder="password" />
+          </div>
+          <div style="display:flex;align-items:flex-end">
+            <button class="btn" id="loginBtn">Sign in</button>
+          </div>
+        </div>
+        <p class="muted" style="margin-top:10px;font-size:13px">Sample account: <strong>MED001</strong> / <strong>pass123</strong></p>
+      </div>
+
+      <!-- STORE / ADD RECORDS -->
+      <section id="store" class="page" style="display:block">
+        <div class="card">
+          <h2>Create new patient profile</h2>
+          <p class="lead">Create a profile for first-time patients. Each patient is uniquely identified by their <strong>patientID</strong>.</p>
+          <div class="row" style="margin-top:12px">
+            <div class="col">
+              <label>Patient ID</label>
+              <input id="newPatientID" placeholder="e.g. PAT-0001" />
+            </div>
+            <div class="col">
+              <label>Full name</label>
+              <input id="newPatientName" placeholder="Full name" />
+            </div>
+            <div class="small">
+              <label>Age</label>
+              <input id="newPatientAge" type="text" placeholder="e.g. 34" />
+            </div>
+          </div>
+          <div style="margin-top:12px">
+            <label>Notes / baseline info</label>
+            <textarea id="newPatientNotes" placeholder="Allergies, chronic conditions, notes..."></textarea>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+            <button class="btn" id="createProfileBtn">Create profile</button>
+            <button class="btn ghost" id="clearProfileForm">Clear</button>
+          </div>
+          <p class="muted" style="margin-top:10px">Profiles are stored locally and can be extended with immutable records. Profiles and records are only accessible to logged-in personnel.</p>
+        </div>
+
+        <div class="card">
+          <h2>Add an immutable record to existing patient</h2>
+          <p class="lead">Select a patient (by patientID) and attach a record. Records are append-only — they cannot be edited or deleted later.</p>
+
+          <div class="row">
+            <div class="col">
+              <label>Patient ID</label>
+              <input id="recordPatientID" placeholder="e.g. PAT-0001" />
+            </div>
+            <div class="col small">
+              <label>Date</label>
+              <input id="recordDate" type="text" placeholder="YYYY-MM-DD" />
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <label>Title</label>
+            <input id="recordTitle" placeholder="e.g. Blood test results" />
+          </div>
+          <div style="margin-top:12px">
+            <label>Notes / Findings</label>
+            <textarea id="recordNotes" placeholder="Detailed findings, diagnosis, recommendations..."></textarea>
+          </div>
+
+          <div style="margin-top:12px">
+            <label>Attach pictures (optional)</label>
+            <input id="recordImages" type="file" accept="image/*" multiple />
+            <div id="previewImages" class="thumbs"></div>
+          </div>
+
+          <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+            <button class="btn danger" id="addRecordBtn">Add Record (append-only)</button>
+            <button class="btn ghost" id="clearRecordForm">Clear</button>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="danger-note">Important: Once added, a record is immutable and cannot be changed or deleted through this interface. Keep backups of exported data if needed.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RETRIEVE / READ -->
+      <section id="retrieve" class="page" style="display:none">
+        <div class="card">
+          <h2>Retrieve patient records</h2>
+          <p class="lead">Search by <strong>patientID</strong>. Only logged-in personnel can retrieve records.</p>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input id="searchPatientID" placeholder="e.g. PAT-0001" />
+            <button class="btn" id="searchBtn">Search</button>
+            <button class="btn ghost" id="exportBtn">Export JSON</button>
+          </div>
+        </div>
+
+        <div id="searchResultArea"></div>
+      </section>
+
+      <!-- PERSONNEL MANAGEMENT -->
+      <section id="manage" class="page" style="display:none">
+        <div class="card">
+          <h2>Manage authorized personnel</h2>
+          <p class="lead">Create new personnel accounts that can log in with MedID + password. For demo, accounts are stored locally. Do not use for production without proper security.</p>
+          <div class="row">
+            <div class="col">
+              <label>MedID</label>
+              <input id="personMedID" placeholder="e.g. MED002" />
+            </div>
+            <div class="col small">
+              <label>Role</label>
+              <select id="personRole">
+                <option>nurse</option>
+                <option>doctor</option>
+                <option>admin</option>
+              </select>
+            </div>
+            <div class="small">
+              <label>Password</label>
+              <input id="personPassword" type="password" placeholder="secret" />
+            </div>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+            <button class="btn" id="createPersonBtn">Create personnel</button>
+            <button class="btn ghost" id="listPersonsBtn">List personnel</button>
+          </div>
+          <div id="personsList" style="margin-top:12px"></div>
+        </div>
+      </section>
+
+      <footer>Saved locally in browser storage • Append-only records • Designed for offline/demo use</footer>
+    </main>
+  </div>
+
+  <script>
+    // Simple local storage keys
+    const LS_KEYS = {
+      PERSONNEL: 'medi_personnel_v1',
+      PATIENTS: 'medi_patients_v1',
+      SESSION: 'medi_session_v1'
+    }
+
+    // Utilities
+    const qs = sel => document.querySelector(sel);
+    const qsa = sel => Array.from(document.querySelectorAll(sel));
+
+    // Example seed data
+    function seedIfEmpty(){
+      if(!localStorage.getItem(LS_KEYS.PERSONNEL)){
+        const defaultPersonnel = [{medID:'MED001', password: btoa('pass123'), role:'admin', createdAt: new Date().toISOString()}];
+        localStorage.setItem(LS_KEYS.PERSONNEL, JSON.stringify(defaultPersonnel));
+      }
+      if(!localStorage.getItem(LS_KEYS.PATIENTS)){
+        localStorage.setItem(LS_KEYS.PATIENTS, JSON.stringify({}));
+      }
+    }
+
+    seedIfEmpty();
+
+    // Routing UI
+    function setActiveRoute(route){
+      qsa('.nav-btn').forEach(a=>a.classList.toggle('active', a.dataset.route===route));
+      qsa('.page').forEach(p=>p.style.display = (p.id===route)?'block':'none');
+    }
+
+    qsa('.nav-btn').forEach(a=>a.addEventListener('click', e=>{
+      e.preventDefault();
+      const route = a.dataset.route;
+      window.location.hash = route;
+      setActiveRoute(route);
+    }))
+
+    function handleHash(){
+      const route = (location.hash||'#store').replace('#','')||'store';
+      setActiveRoute(route);
+    }
+    window.addEventListener('hashchange', handleHash);
+    handleHash();
+
+    // Session management
+    function getPersonnel(){
+      return JSON.parse(localStorage.getItem(LS_KEYS.PERSONNEL) || '[]');
+    }
+    function savePersonnel(arr){ localStorage.setItem(LS_KEYS.PERSONNEL, JSON.stringify(arr)); }
+
+    function getPatients(){
+      return JSON.parse(localStorage.getItem(LS_KEYS.PATIENTS) || '{}');
+    }
+    function savePatients(obj){ localStorage.setItem(LS_KEYS.PATIENTS, JSON.stringify(obj)); }
+
+    function setSession(medID){
+      localStorage.setItem(LS_KEYS.SESSION, JSON.stringify({medID, at: new Date().toISOString()}));
+      renderSession();
+    }
+    function clearSession(){ localStorage.removeItem(LS_KEYS.SESSION); renderSession(); }
+    function getSession(){ return JSON.parse(localStorage.getItem(LS_KEYS.SESSION) || 'null'); }
+
+    function renderSession(){
+      const s = getSession();
+      const el = qs('#currentUser');
+      const signOutBtn = qs('#signOutBtn');
+      if(s && s.medID){ el.textContent = s.medID; signOutBtn.style.display='inline-block'; }
+      else { el.textContent = 'Not signed in'; signOutBtn.style.display='none'; }
+    }
+
+    renderSession();
+
+    // Login
+    qs('#loginBtn').addEventListener('click', ()=>{
+      const medID = qs('#loginMedID').value.trim();
+      const pwd = qs('#loginPassword').value;
+      if(!medID || !pwd) return alert('Enter MedID and password');
+      const personnel = getPersonnel();
+      const found = personnel.find(p=>p.medID===medID && p.password===btoa(pwd));
+      if(found){ setSession(medID); alert('Signed in as '+medID); }
+      else alert('Invalid MedID or password');
+    });
+
+    qs('#signOutBtn').addEventListener('click', ()=>{ clearSession(); alert('Signed out'); });
+
+    // Create personnel
+    qs('#createPersonBtn').addEventListener('click', ()=>{
+      const medID = qs('#personMedID').value.trim();
+      const pwd = qs('#personPassword').value;
+      const role = qs('#personRole').value;
+      if(!medID || !pwd) return alert('MedID and password required');
+      const personnel = getPersonnel();
+      if(personnel.some(p=>p.medID===medID)) return alert('MedID already exists');
+      personnel.push({medID, password:btoa(pwd), role, createdAt:new Date().toISOString()});
+      savePersonnel(personnel);
+      alert('Created personnel '+medID);
+      qs('#personMedID').value=''; qs('#personPassword').value='';
+    });
+
+    qs('#listPersonsBtn').addEventListener('click', ()=>{
+      const list = getPersonnel();
+      const out = list.map(p=>`<div class="card" style="margin-bottom:8px;padding:10px"><strong>${p.medID}</strong> — ${p.role} <div style="font-size:12px;color:var(--muted)">created: ${new Date(p.createdAt).toLocaleString()}</div></div>`).join('');
+      qs('#personsList').innerHTML = out || '<div class="muted">No personnel found</div>';
+    });
+
+    // Create patient profile
+    qs('#createProfileBtn').addEventListener('click', ()=>{
+      if(!getSession()) return alert('Please sign in first');
+      const id = qs('#newPatientID').value.trim();
+      const name = qs('#newPatientName').value.trim();
+      const age = qs('#newPatientAge').value.trim();
+      const notes = qs('#newPatientNotes').value.trim();
+      if(!id || !name) return alert('Patient ID and name required');
+      const patients = getPatients();
+      if(patients[id]) return alert('Patient ID already exists');
+      patients[id] = { patientID:id, name, age, notes, createdAt:new Date().toISOString(), records:[] };
+      savePatients(patients);
+      alert('Created patient '+id);
+      qs('#newPatientID').value=''; qs('#newPatientName').value=''; qs('#newPatientAge').value=''; qs('#newPatientNotes').value='';
+    });
+
+    // Record image preview and upload handling
+    const previewEl = qs('#previewImages');
+    qs('#recordImages').addEventListener('change', async (e)=>{
+      previewEl.innerHTML='';
+      const files = Array.from(e.target.files || []);
+      for(const f of files){
+        if(!f.type.startsWith('image/')) continue;
+        const data = await fileToBase64(f);
+        const img = document.createElement('img'); img.src = data; previewEl.appendChild(img);
+      }
+    });
+
+    async function fileToBase64(file){
+      return await new Promise((res,rej)=>{
+        const r = new FileReader(); r.onload = ()=>res(r.result); r.onerror = rej; r.readAsDataURL(file);
+      })
+    }
+
+    // Add record (append-only)
+    qs('#addRecordBtn').addEventListener('click', async ()=>{
+      if(!getSession()) return alert('Please sign in first');
+      const pid = qs('#recordPatientID').value.trim();
+      const date = qs('#recordDate').value.trim() || (new Date()).toISOString().slice(0,10);
+      const title = qs('#recordTitle').value.trim();
+      const notes = qs('#recordNotes').value.trim();
+      const files = Array.from(qs('#recordImages').files || []);
+      if(!pid || !title) return alert('Patient ID and record title required');
+
+      const patients = getPatients();
+      if(!patients[pid]) return alert('Patient not found — create profile first');
+
+      // convert images
+      const images = [];
+      for(const f of files){
+        if(!f.type.startsWith('image/')) continue;
+        images.push(await fileToBase64(f));
+      }
+
+      // Create immutable block
+      const block = {
+        id: 'blk_' + Math.random().toString(36).slice(2,10),
+        createdBy: getSession().medID,
+        createdAt: new Date().toISOString(),
+        date,
+        title,
+        notes,
+        images
+      };
+
+      // Append-only push
+      patients[pid].records.push(block);
+      savePatients(patients);
+
+      // clear form
+      qs('#recordPatientID').value=''; qs('#recordDate').value=''; qs('#recordTitle').value=''; qs('#recordNotes').value=''; qs('#recordImages').value=''; previewEl.innerHTML='';
+
+      alert('Record added to '+pid+' (append-only)');
+    });
+
+    // Clear buttons
+    qs('#clearProfileForm').addEventListener('click', ()=>{ qs('#newPatientID').value=''; qs('#newPatientName').value=''; qs('#newPatientAge').value=''; qs('#newPatientNotes').value=''; });
+    qs('#clearRecordForm').addEventListener('click', ()=>{ qs('#recordPatientID').value=''; qs('#recordDate').value=''; qs('#recordTitle').value=''; qs('#recordNotes').value=''; qs('#recordImages').value=''; previewEl.innerHTML=''; });
+
+    // Search and retrieve
+    qs('#searchBtn').addEventListener('click', ()=>{
+      if(!getSession()) return alert('Please sign in first');
+      const pid = qs('#searchPatientID').value.trim();
+      if(!pid) return alert('Enter patientID to search');
+      const patients = getPatients();
+      const p = patients[pid];
+      const area = qs('#searchResultArea');
+      if(!p){ area.innerHTML = `<div class="card"><div class="muted">Patient ${pid} not found.</div></div>`; return; }
+
+      // Render patient profile and records in read-only mode
+      const header = `
+        <div class="card">
+          <h2>Patient: ${p.patientID} — ${escapeHtml(p.name || '')}</h2>
+          <div class="muted">Age: ${escapeHtml(p.age || '')} • Created: ${new Date(p.createdAt).toLocaleString()}</div>
+          <p style="margin-top:10px;color:var(--muted)">${escapeHtml(p.notes || '')}</p>
+        </div>`;
+
+      const recordsHtml = p.records.slice().reverse().map(r=>{
+        const imgs = (r.images||[]).map(src=>`<img src="${src}" alt="img" />`).join('');
+        return `
+          <div class="record card">
+            <div class="meta"><div><strong>${escapeHtml(r.title)}</strong> <span class="muted" style="margin-left:8px">(${escapeHtml(r.date)})</span></div><div class="muted">By ${escapeHtml(r.createdBy)} • ${new Date(r.createdAt).toLocaleString()}</div></div>
+            <pre>${escapeHtml(r.notes||'')}</pre>
+            <div class="thumbs">${imgs}</div>
+          </div>`;
+      }).join('\n') || '<div class="muted card">No records yet for this patient.</div>';
+
+      area.innerHTML = header + '<div class="card"><h3>Records (most recent first)</h3>' + recordsHtml + '</div>';
+    });
+
+    // Export JSON
+    qs('#exportBtn').addEventListener('click', ()=>{
+      if(!getSession()) return alert('Please sign in first');
+      const pid = qs('#searchPatientID').value.trim();
+      if(!pid) return alert('Enter patientID to export');
+      const patients = getPatients();
+      const p = patients[pid]; if(!p) return alert('Patient not found');
+      const dataStr = JSON.stringify(p, null, 2);
+      const blob = new Blob([dataStr], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = pid + '_medibook.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    // Helpers
+    function escapeHtml(s){ return String(s||'').replace(/[&"'<>]/g, c => ({'&':'&amp;','"':'&quot;','\'':'&#39;','<':'&lt;','>':'&gt;'}[c])); }
+
+    // initialize UI with some demo patient (if none)
+    (function addDemoPatientIfEmpty(){
+      const patients = getPatients();
+      if(Object.keys(patients).length===0){
+        patients['PAT-0001'] = { patientID:'PAT-0001', name:'John Doe', age:'40', notes:'No known allergies', createdAt:new Date().toISOString(), records:[] };
+        savePatients(patients);
+      }
+    })();
+
+    // On load render session
+    renderSession();
+  </script>
+</body>
+</html>
